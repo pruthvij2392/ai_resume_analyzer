@@ -1,8 +1,17 @@
-export interface PdfConversionResult {
+// Local type for PdfConversionResult (was imported from "./types" which can be missing)
+type PdfConversionResult = {
     imageUrl: string;
     file: File | null;
     error?: string;
-}
+};
+
+// For Vite (and many bundlers) pdf.js expects GlobalWorkerOptions.workerSrc to be
+// a string URL pointing to the worker script. Prefer using a bundler-managed URL
+// so the worker is copied/hashed by the bundler and kept in sync with `pdfjs-dist`.
+// Vite supports importing an asset URL with the `?url` suffix.
+// @ts-ignore - asset import provided by Vite
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+// (Fallback) If you prefer a public copy, `/pdf.worker.min.mjs` from `public/` will also work.
 
 let pdfjsLib: any = null;
 let isLoading = false;
@@ -13,10 +22,12 @@ async function loadPdfJs(): Promise<any> {
     if (loadPromise) return loadPromise;
 
     isLoading = true;
-    // @ts-expect-error - pdfjs-dist/build/pdf.mjs is not a module
+    
+    // @ts-expect-error - pdf.mjs is designed to be side-effect imported
     loadPromise = import("pdfjs-dist/build/pdf.mjs").then((lib) => {
-        // Set the worker source to use local file
-        lib.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+        // Set the workerSrc to the bundler-provided asset URL so Vite will
+        // serve and version the worker file correctly in dev and production.
+        lib.GlobalWorkerOptions.workerSrc = workerUrl;
         pdfjsLib = lib;
         isLoading = false;
         return lib;
@@ -76,6 +87,8 @@ export async function convertPdfToImage(
             ); // Set quality to maximum (1.0)
         });
     } catch (err) {
+        // Provide more detailed error logging
+        console.error("PDF Conversion Error:", err);
         return {
             imageUrl: "",
             file: null,
